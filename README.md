@@ -1,6 +1,6 @@
 # Pocket Password Storage (PPS)
 
-**Current firmware: `2.1.12`** · ESP32-C3 · local password vault · on-device PIN + HTTPS Web UI
+**Current firmware: `3.0.0`** · ESP32-C3 · local password vault · on-device PIN + HTTPS Web UI
 
 Pocket Password Storage is a small, locally operated password manager built around an ESP32 and a TFT display. Passwords are held in encrypted flash storage, accessed using the device's physical controls or over its local HTTPS interface. It does not require a cloud account or an Internet connection; Wi-Fi is used for local access.
 
@@ -85,14 +85,24 @@ Pocket Password Storage is a small, locally operated password manager built arou
 
 ## Project history and alternatives
 
+> [!NOTE]
+> From version **`2.1.13`** a new version of MbedTLS is required (**`3.6.7`**).
+> Arduino IDE has not yet updated it, wait for the update or use ChatGPT/Claude etc. to compile it for your board.
+>
+
+> [!WARNING]
+> Version **`3.0.0`** changes storage logic. It will convert storage from previous versions automatically, but is not compatible with older version. **They will not accept it**.
+> Before upgrading to version **`3.0.0`** make a backup of your records, in case you need to return to previous versions!
+>
+
 | Version | Historical context |
 | --- | --- |
-| `1.0.0` | Initial encryption and basic device UI. |
-| `1.1.0` | Bug fixes and first Web UI. |
-| `1.2.0` | Core functions added; troubleshooting and testing still needed. |
-| `1.2.1` | Device UI/styling improvements and new PIN entry. |
-| `1.3.0` | Live Wi-Fi mode update, PIN change, and PIN-entry fixes. |
-| `2.0.0` | Earlier protected v2 storage implementation; **cannot read v3 snapshots**. |
+| **`1.0.0`** | Initial encryption and basic device UI. |
+| **`1.1.0`** | Bug fixes and first Web UI. |
+| **`1.2.0`** | Core functions added; troubleshooting and testing still needed. |
+| **`1.2.1`** | Device UI/styling improvements and new PIN entry. |
+| **`1.3.0`** | Live Wi-Fi mode update, PIN change, and PIN-entry fixes. |
+| **`2.0.0`** | Earlier protected v2 storage implementation; **cannot read v3 snapshots**. |
 | **`2.1.0`** | Security-focused rewrite of the earlier codebase: authorized API, per-device HTTPS identity, encrypted journaled storage, strict validation, local controls, and embedded Web UI. |
 | **`2.1.1-recovery`** | Added a PIN-authorized way to migrate legacy data when the old master password is unavailable, plus offline flash-backup inspection and recovery tests. |
 | **`2.1.2-TLS`** | Device-specific TLS trust patch described in the TLS instructions. |
@@ -104,13 +114,15 @@ Pocket Password Storage is a small, locally operated password manager built arou
 | **`2.1.8`** | Fixed bug with RAM usage spikes on startup and load by loading data 1KiB at a time. Added additional and detailed errors diagnostic in settings. Improved stability. |
 | **`2.1.9`** | Fixed bug 'Not enough RAM' when saving records with multiple additional fields and login/pass. |
 | **`2.1.10`** and **`2.1.11`** | Extended diagnostics, fixing RAM bugs and peak-overflows during load/save/refresh. |
-| **`2.1.12` (current)** | Improved data loading stability. Fixed "Not enough RAM..." bug. Added possibilty to get fresh diagnostic data. |
+| **`2.1.12`** | Improved data loading stability. Fixed "Not enough RAM..." bug. Added possibilty to get fresh diagnostic data. |
+| **`2.1.13`** | _This version was skipped in repository due to high instability_ Fixed security flows. Added master password check after saving, editing etc. |
+| **`3.0.0` (current)** | Changed UI for popups and master password entering. Rewritten storage algorithm moving to pages. Improved stability and security. |
 
 ### Alternative branch: `SoloVault` (initial version `0.1.0`)
 
 **SoloVault is a separate, from-scratch firmware architecture**, not another PPS 2.x update. Its initial `0.1.0` design carries over only the previously confirmed display/button pinout and ST7735 configuration; the PPS application sources, web client, authentication mechanisms, storage, backups and migration procedures are **not reused**.
 
-| Topic | PPS 2.1.12 | SoloVault 0.1.0 |
+| Topic | PPS 3.0.0 | SoloVault 0.1.0 |
 | --- | --- | --- |
 | Access | Local HTTPS Web UI and physical buttons | Physical buttons/display plus board-approved USB serial; **no Wi-Fi/BLE/HTTP/OTA** |
 | Unlock model | Master password and 6–8-digit physical PIN | Random **20-character / 100-bit owner code** generated and entered on the device |

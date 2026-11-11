@@ -137,6 +137,8 @@ Outcome save(JsonVariantConst input){
   if(!input.is<JsonObjectConst>()||input.size()!=7||!textField(input["revision"],16,16)||!input["open_wifi"].is<bool>()||!textField(input["password"],0,63)||!textField(input["ap_password"],0,63)||!textField(input["ssid"],0,32)||!textField(input["ap_ssid"],1,32)||(input["wifi_mode"]!="ap"&&input["wifi_mode"]!="wifi"))return Outcome::Invalid;
   if(strcmp(input["revision"].as<const char*>(),cfg["revision"].as<const char*>()))return Outcome::Conflict;
   if(input["open_wifi"].as<bool>()&&strlen(input["password"].as<const char*>()))return Outcome::Invalid;
+  if(strcmp(input["ssid"].as<const char*>(),cfg["ssid"].as<const char*>())&&
+     !input["open_wifi"].as<bool>()&&!strlen(input["password"].as<const char*>()))return Outcome::Invalid;
   SecureJson next(4096);if(!next.set(cfg))return Outcome::NoMemory;next["ssid"]=input["ssid"];next["ap_ssid"]=input["ap_ssid"];next["wifi_mode"]=input["wifi_mode"];
   if(input["open_wifi"].as<bool>())next["password"]="";else if(strlen(input["password"]))next["password"]=input["password"];
   if(strlen(input["ap_password"]))next["ap_password"]=input["ap_password"];

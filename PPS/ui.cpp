@@ -139,16 +139,11 @@ static void act(int key){
     if(key==0){entryIndex=(entryIndex+entryCount-1)%entryCount;return;}
     if(key==1){entryIndex=(entryIndex+1)%entryCount;return;}
 
-    SecureJson doc(Config::JSON_CAPACITY);
-    if(!Vault::read(doc)){invalidateEntryList();message(localError(Vault::lastResult()));return;}
-    auto entries=doc["entries"].as<JsonArray>();
-    String verifiedRevision=Vault::revision();
-    if(!verifiedRevision.length()||verifiedRevision!=entryListRevision||int(entries.size())!=entryCount){
-      invalidateEntryList();dirty=true;return;
-    }
-    entryIndex=std::max(0,std::min(entryIndex,entryCount-1));
-    const char* id=entries[entryIndex]["id"].as<const char*>();
-    if(!id||strlen(id)!=32){invalidateEntryList();message(localError(Outcome::Invalid));return;}
+    if(entryListRevision!=Vault::revision()||size_t(entryCount)!=Vault::recordCount()){invalidateEntryList();return;}
+    SecureJson doc(16384);Outcome got=Vault::rowAt(entryIndex,doc);
+    if(got!=Outcome::Ok){message(localError(got));return;}
+    const char* id=doc["id"].as<const char*>();
+    if(!id||strlen(id)!=32){message(localError(Outcome::Corrupt));return;}
     selectedId=id;
     if(selectedId.length()!=32||selectedId!=id){wipe(selectedId);invalidateEntryList();message(localError(Outcome::NoMemory));return;}
     go(Details);
@@ -158,6 +153,11 @@ static void act(int key){
   if(screen==Reset1){if(key==2)go(App::local()?Menu:Locked);if(key==4)go(Reset2);return;}
   if(screen==Reset2){if(key==2)go(App::local()?Menu:Locked);if(key==4){if(!App::factoryReset())message("Reset failed; restart");else message("Reset complete; rebooting");}return;}
   if(screen==Mode){if(key==4){if(!Net::apply(Net::mode()=="ap"?"wifi":"ap"))message(Net::warning().length()?Net::warning():"Network retry pending");return;}if(key==3){Outcome r=Net::saveMode(Net::mode());message(r==Outcome::Ok?"Mode saved":localError(r));return;}if(key==2)go(Menu);return;}
+  if(screen==Connection&&key==4&&App::local()){
+    if(!App::issueOwnerCode())message("Web code unavailable",Connection);
+    else {scroll=0;dirty=true;}
+    return;
+  }
   if(screen==Sleep){if(key==2)go(Menu);if(key==4)sleepArmed=true;return;}
   if(screen==Setup){if(key==2){App::lock();go(Locked);}if(key==3)go(Connection);return;}
   if(screen==About&&key==4){go(Fingerprint);return;}
@@ -172,39 +172,29 @@ static void draw(){
     case Setup:title("Setup / migration");append(rows,"Open HTTPS on browser");append(rows,"Code: ",App::setupCode().c_str());append(rows,"Expires after 3 minutes");append(rows,"RIGHT: network");lines(rows);footer("LEFT: cancel");break;
     case Entries:{
       title("Passwords");
-      String beforeRevision=Vault::revision();
-      SecureJson doc(Config::JSON_CAPACITY);
-      if(!Vault::read(doc)){invalidateEntryList();message(localError(Vault::lastResult()));return;}
-      auto a=doc["entries"].as<JsonArray>();
-      int n=int(a.size());
-      String afterRevision=Vault::revision();
-      if(!beforeRevision.length()||beforeRevision!=afterRevision){
-        invalidateEntryList();dirty=true;return;
-      }
-      entryListRevision=afterRevision;
-      if(entryListRevision!=afterRevision){invalidateEntryList();message(localError(Outcome::NoMemory));return;}
-      entryCount=n;
-      entryListReady=true;
-      entryIndex=n?std::max(0,std::min(entryIndex,n-1)):0;
-      if(!n)text(0,15,"No entries. Use browser.");
+      entryCount=int(Vault::recordCount());
+      entryIndex=entryCount?std::max(0,std::min(entryIndex,entryCount-1)):0;
+      entryListRevision=Vault::revision();entryListReady=entryListRevision.length()>0;
+      if(!entryCount)text(0,15,"No entries. Use browser.");
       else{
-        int selectedRow=0,totalRows=0;
-        for(int i=0;i<n;i++){
-          if(i==entryIndex)selectedRow=totalRows;
-          totalRows+=DisplayText::countRows(i==entryIndex?"> ":"  ",a[i]["site"].as<const char*>());
+        size_t first=size_t(entryIndex)/5*5;
+        SecureJson list(16384);Outcome got=Vault::listRows(first,5,list);
+        if(got!=Outcome::Ok){invalidateEntryList();message(localError(got));return;}
+        int y=13;
+        for(auto row:list["items"].as<JsonArrayConst>()){
+          bool active=row["position"].as<int>()==entryIndex;
+          text(0,y,active?">":" ");text(9,y,row["site"].as<const char*>());y+=11;
         }
-        scroll=std::min(selectedRow,std::max(0,totalRows-5));
-        rows.reset(scroll);
-        for(int i=0;i<n;i++)append(rows,i==entryIndex?"> ":"  ",a[i]["site"].as<const char*>());
-        lines(rows);
-        text(112,0,String(entryIndex+1)+"/"+String(n),ST77XX_CYAN);
+        text(110,0,String(entryIndex+1)+"/"+String(entryCount),ST77XX_CYAN);
       }
       footer("SEL: open  LEFT: menu");
       break;
     }
-    case Details:{title("Entry");SecureJson doc(Config::JSON_CAPACITY);if(!Vault::read(doc)){message(localError(Vault::lastResult()));return;}JsonObject entry;
-      for(auto e:doc["entries"].as<JsonArray>())if(e["id"].as<String>()==selectedId)entry=e.as<JsonObject>();
-      if(entry.isNull()){go(Entries);return;}
+    case Details:{title("Entry");SecureJson doc(16384);Outcome got=Vault::rowAt(entryIndex,doc);
+      if(got==Outcome::Conflict){go(Entries);return;}
+      if(got!=Outcome::Ok){message(localError(got));return;}
+      JsonObject entry=doc.as<JsonObject>();
+      if(selectedId!=entry["id"].as<const char*>()){go(Entries);return;}
       const char* site=entry["site"].as<const char*>();
       const char* login=entry["login"].as<const char*>();
       const char* password=entry["password"].as<const char*>();
@@ -237,7 +227,12 @@ static void draw(){
       lines(rows);
       if(rows.size()>5)text(112,0,String(scroll+1)+"/"+String(rows.size()),ST77XX_CYAN);
       footer("Hold SEL: show; LEFT: back");break;}
-    case Connection:{title("Connection");append(rows,"Mode: "+Net::mode());append(rows,"SSID: ",Net::ssid().c_str());append(rows,"State: ",Net::stateName());if(Net::warning().length())append(rows,Net::warning());append(rows,"https://"+Net::ip());append(rows,"https://pps.local");
+    case Connection:{title("Connection");
+      if(App::local()){
+        const String& owner=App::ownerLoginCode();
+        if(owner.length()){append(rows,"Web login code (60s):");append(rows,owner);}
+        else append(rows,"SEL: one-time web code");
+      }append(rows,"Mode: "+Net::mode());append(rows,"SSID: ",Net::ssid().c_str());append(rows,"State: ",Net::stateName());if(Net::warning().length())append(rows,Net::warning());append(rows,"https://"+Net::ip());append(rows,"https://pps.local");
       bool bootstrap=Vault::state()==Vault::State::Empty||Vault::state()==Vault::State::Legacy;
       if(Net::mode()=="ap"){if(App::local()||bootstrap)append(rows,"Wi-Fi key: ",Net::apPassword().c_str());else append(rows,"Unlock PIN for Wi-Fi key");}if(App::setupReady())append(rows,"Setup code: ",App::setupCode().c_str());lines(rows);footer("UP/DOWN scroll LEFT back");break;}
     case Fingerprint:{title("TLS SHA-256 (all 64)");String fp=Web::fingerprint();for(int i=0;i<4;i++)text(0,14+i*12,fp.substring(i*16,(i+1)*16));footer("Compare in browser; LEFT");break;}

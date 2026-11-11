@@ -1,10 +1,11 @@
 #ifndef PPS_PROJECT_OUTCOME_H_INCLUDED
 #define PPS_PROJECT_OUTCOME_H_INCLUDED
 
-enum class Outcome {Ok,Invalid,Conflict,Credentials,Storage,Corrupt,Unavailable,Throttled,NoPrevious,NoMemory};
+enum class Outcome {Ok,Invalid,Conflict,Credentials,Storage,Corrupt,Unavailable,Throttled,NoPrevious,NoMemory,NoSpace};
 inline const char* outcomeCode(Outcome r){
   switch(r){
     case Outcome::NoMemory:return "memory_unavailable";
+    case Outcome::NoSpace:return "insufficient_space";
     case Outcome::Ok:return "ok";
     case Outcome::Invalid:return "invalid_request";
     case Outcome::Conflict:return "revision_conflict";
@@ -19,6 +20,7 @@ inline const char* outcomeCode(Outcome r){
 }
 inline int outcomeStatus(Outcome r){
   switch(r){
+    case Outcome::NoSpace:return 507;
     case Outcome::Ok:return 200;
     case Outcome::Invalid:return 400;
     case Outcome::Credentials:return 403;
